@@ -1567,6 +1567,15 @@
     </div>
   </div>
 
+  <div class="form-card" id="hm-booking-settings">
+  <h3>Pengaturan Pendaftaran Konseling</h3>
+  <p id="hm-booking-state" role="status">Memuat pengaturan...</p>
+  <div class="form-row"><div class="form-group"><label for="hm-mode">Status booking seluruh konselor</label><select id="hm-mode"><option value="open">Dibuka</option><option value="closed">Ditutup / Jadwal Penuh</option><option value="scheduled">Tutup otomatis</option></select></div><div class="form-group"><label for="hm-date">Tanggal terakhir booking (WIB)</label><input type="date" id="hm-date"></div></div>
+  <div class="form-group"><label for="hm-notice">Pesan pengunjung</label><textarea id="hm-notice" maxlength="500" rows="3"></textarea></div>
+  <p>Penutupan tidak menghapus profil, jadwal, atau booking yang sudah terdaftar. Status Sibuk/Penuh per konselor tetap berlaku.</p>
+  <button class="btn btn-ghost" onclick="loadBookingSettings()">Refresh pengaturan</button>
+  <button class="btn btn-primary" id="hm-save" disabled onclick="saveBookingSettings()">Simpan pengaturan</button>
+  </div>
   <!-- Tabs -->
   <div class="mobile-net-note" id="mobile-net-note">
   ⚠️ Admin ini sedang dibuka sebagai file lokal. Di beberapa browser HP, koneksi ke Apps Script bisa lebih tidak stabil. Untuk penggunaan rutin di HP, versi yang di-host akan lebih konsisten.
@@ -1585,7 +1594,7 @@
         <select id="konselor-filter-status" onchange="filterKonselorTable()">
           <option value="">Semua Status</option>
           <option value="aktif">Aktif</option>
-          <option value="sibuk">Sibuk</option>
+          <option value="sibuk">Sibuk / Penuh</option>
           <option value="nonaktif">Nonaktif</option>
           <option value="arsip">Arsip</option>
         </select>
@@ -1613,7 +1622,7 @@
             <div class="form-group"><label>Status Profil</label>
               <select id="new-status">
                 <option value="aktif">Aktif</option>
-                <option value="sibuk">Sibuk</option>
+                <option value="sibuk">Sibuk / Penuh</option>
                 <option value="nonaktif">Nonaktif</option>
                 <option value="arsip">Arsip</option>
               </select>
@@ -2097,7 +2106,7 @@ function statusClass(status){
 function statusLabel(status){
   const key = String(status || '').toLowerCase();
   if (key === 'aktif') return 'Aktif';
-  if (key === 'sibuk') return 'Sibuk';
+  if (key === 'sibuk') return 'Sibuk / Penuh';
   if (key === 'nonaktif') return 'Nonaktif';
   if (key === 'arsip') return 'Arsip';
   return status || '-';
@@ -2164,7 +2173,19 @@ function setTab(tab) {
 // ═══════════════════════════════════════════════════════
 // LOAD ALL
 // ═══════════════════════════════════════════════════════
+async function loadBookingSettings() {
+  const btn=document.getElementById('hm-save'); btn.disabled=true;
+  const label=document.getElementById('hm-booking-state');
+  try { const r=await gasCall('getBookingSettingsPublic'); if(!r || r.success!==true || typeof r.bookingOpen!=='boolean') throw new Error('Backend belum mendukung pengaturan booking.'); document.getElementById('hm-mode').value=r.mode; document.getElementById('hm-date').value=r.lastBookingDate||''; document.getElementById('hm-notice').value=r.notice||''; label.textContent=r.bookingOpen?'Booking saat ini dibuka':'Booking saat ini ditutup'; btn.disabled=false; } catch(e) {label.textContent=e.message;} }
+async function saveBookingSettings() {
+  const btn=document.getElementById('hm-save'); if(btn.disabled || !adminToken) return;
+  const data={mode:document.getElementById('hm-mode').value,lastBookingDate:document.getElementById('hm-date').value,notice:document.getElementById('hm-notice').value};
+  if(data.mode==='scheduled' && !data.lastBookingDate) {showToast('Pilih tanggal terakhir booking','error');return;}
+  if(!confirm('Simpan perubahan pendaftaran seluruh konselor? Booking lama tetap tersimpan.')) return;
+  btn.disabled=true; try {const r=await gasCall('updateBookingSettingsApi',adminToken,data); if(!r||!r.success) throw new Error(r?.error||'Gagal menyimpan'); showToast('Pengaturan booking tersimpan','success');}catch(e){showToast(e.message,'error');}finally{await loadBookingSettings();}
+}
 async function loadAll() {
+  await loadBookingSettings();
   await loadKonselor();
   await loadBookings();
 }
@@ -2215,7 +2236,7 @@ function renderKonselorTable(data) {
           <span class="status-pill ${statusClass(k.status)}">${statusLabel(k.status)}</span>
           <select class="status-select-inline" onchange="setKonselorStatus('${escAttr(k.id)}', this.value)">
             <option value="aktif" ${k.status==='aktif'?'selected':''}>Aktif</option>
-            <option value="sibuk" ${k.status==='sibuk'?'selected':''}>Sibuk</option>
+            <option value="sibuk" ${k.status==='sibuk'?'selected':''}>Sibuk / Penuh</option>
             <option value="nonaktif" ${k.status==='nonaktif'?'selected':''}>Nonaktif</option>
             <option value="arsip" ${k.status==='arsip'?'selected':''}>Arsip</option>
           </select>
